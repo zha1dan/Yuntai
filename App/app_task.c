@@ -15,7 +15,7 @@ void Start_Task(void *pvParameters)
     USART_Debug_Init(115200);
     USART_Debug_SendStr("\r\n=== Yuntai MPU6050 Test ===\r\n");
 
-    /* === 第1步: I2C WHO_AM_I === */
+    /* === 第1步: I2C WHO_AM_I (最多重试5次) === */
     SoftI2C_Init();
 
     /* 总线复位 */
@@ -28,15 +28,30 @@ void Start_Task(void *pvParameters)
     }
     vTaskDelay(100);
 
-    whoami = MPU6050_ReadReg(0x75);
+    whoami = 0;
+    for (uint8_t retry = 0; retry < 5; retry++)
+    {
+        whoami = MPU6050_ReadReg(0x75);
+        USART_Debug_Printf("WHO_AM_I[%d]: 0x%02X\r\n", retry, whoami);
+        if (whoami == 0x68) break;
+        vTaskDelay(50);
+    }
+
     Servo_SetAngle(SERVO_YAW,   (whoami > 180) ? 180 : whoami);
     Servo_SetAngle(SERVO_PITCH, 90);
-    USART_Debug_Printf("WHO_AM_I: 0x%02X %s\r\n", whoami, (whoami == 0x68) ? "OK" : "FAIL");
+    USART_Debug_Printf("WHO_AM_I final: 0x%02X %s\r\n", whoami, (whoami == 0x68) ? "OK" : "FAIL");
 
     if (whoami != 0x68)
     {
-        USART_Debug_SendStr("I2C FAIL - check wiring\r\n");
-        while (1) { vTaskDelay(1000); }
+        /* 5次都失败则不断重试, 直到读到正确值 */
+        USART_Debug_SendStr("I2C retrying...\r\n");
+        while (whoami != 0x68)
+        {
+            vTaskDelay(500);
+            whoami = MPU6050_ReadReg(0x75);
+            USART_Debug_Printf("WHO_AM_I retry: 0x%02X\r\n", whoami);
+        }
+        USART_Debug_SendStr("I2C recovered!\r\n");
     }
 
     /* === 第2步: 初始化 MPU6050 === */
