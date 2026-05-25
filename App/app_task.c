@@ -41,11 +41,11 @@ void Start_Task(void *pvParameters)
     Servo_SetAngle(SERVO_PITCH, 90);
     USART_Debug_Printf("WHO_AM_I final: 0x%02X %s\r\n", whoami, (whoami == 0x68 || whoami == 0x70) ? "OK" : "FAIL");
 
-    if (whoami != 0x68)
+    if ((whoami != 0x68 && whoami != 0x70))
     {
         /* 5次都失败则不断重试, 直到读到正确值 */
         USART_Debug_SendStr("I2C retrying...\r\n");
-        while (whoami != 0x68)
+        while ((whoami != 0x68 && whoami != 0x70))
         {
             vTaskDelay(500);
             whoami = MPU6050_ReadReg(0x75);
