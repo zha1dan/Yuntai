@@ -1,10 +1,13 @@
 #include "mpu6050_i2c.h"
 
-/* 微秒级延时: 72MHz时约72周期/μs, 粗略校准 */
+/*
+ * I2C 标准模式(100kHz)延时: 半个SCL周期≈5μs
+ * 72MHz时5μs=360周期, 每轮循环约7周期, 50轮≈350周期≈4.9μs
+ */
 static void I2C_Delay(void)
 {
     volatile uint32_t i;
-    for (i = 0; i < 5; i++) { __NOP(); }
+    for (i = 0; i < 50; i++) { __NOP(); }
 }
 
 /* 设置为准双向模式(开漏输出+上拉, 模拟I2C) */

@@ -10,6 +10,22 @@
 #define REG_ACCEL_XOUT_H 0x3B
 #define REG_CONFIG       0x1A
 
+/* 读MPU6050单寄存器 */
+static uint8_t MPU6050_ReadReg(uint8_t reg)
+{
+    uint8_t val;
+
+    I2C_Start();
+    I2C_SendByte(MPU6050_ADDR);     /* 写地址 */
+    I2C_SendByte(reg);              /* 寄存器号 */
+    I2C_Start();                    /* 重复起始 */
+    I2C_SendByte(MPU6050_ADDR | 1); /* 读地址 */
+    val = I2C_ReceiveByte_NAck();   /* 单字节, NACK */
+    I2C_Stop();
+
+    return val;
+}
+
 /* 写入MPU6050寄存器 */
 static void MPU6050_WriteReg(uint8_t reg, uint8_t data)
 {
@@ -36,6 +52,24 @@ static void MPU6050_ReadMulti(uint8_t reg, uint8_t *buf, uint8_t len)
     buf[i] = I2C_ReceiveByte_NAck();      /* 末字节发NACK */
 
     I2C_Stop();
+}
+
+/*
+ * I2C自检: 读WHO_AM_I(寄存器0x75), 应返回0x68
+ * 返回: 1=通过, 0=失败(未连接或I2C不通)
+ */
+uint8_t MPU6050_Test(void)
+{
+    uint8_t whoami;
+
+    SoftI2C_Init();
+
+    /* 连续读3次, 防止偶发错误 */
+    whoami  = MPU6050_ReadReg(0x75);
+    whoami += MPU6050_ReadReg(0x75) - 0x68;
+    whoami += MPU6050_ReadReg(0x75) - 0x68;
+
+    return (whoami == 0x68) ? 1 : 0;
 }
 
 /* 初始化: 唤醒 → 配置加速度计±2g → 数字低通滤波5Hz */

@@ -6,9 +6,36 @@
 /* 启动任务 — 初始化外设并创建子任务，完成后自删除 */
 void Start_Task(void *pvParameters)
 {
-    /* 硬件初始化 */
-    Servo_Init();     /* TIM2 PWM, 两路舵机归中90° */
-    MPU6050_Init();   /* 软件I2C + MPU6050唤醒配置 */
+    uint8_t i2c_ok;
+
+    Servo_Init(); /* TIM2 PWM, 两路舵机归中90° */
+
+    /* I2C自检: 读MPU6050 WHO_AM_I */
+    i2c_ok = MPU6050_Test();
+    if (!i2c_ok)
+    {
+        /*
+         * I2C失败! 舵机摆到极限再回中, 反复3次作为错误指示
+         * 如果舵机不动 → 供电源问题; 舵机动但MPU6050无响应 → I2C故障
+         */
+        uint8_t n;
+        for (n = 0; n < 3; n++)
+        {
+            Servo_SetAngle(SERVO_YAW,   0);   /* 1号左极限 */
+            Servo_SetAngle(SERVO_PITCH, 0);   /* 2号下极限 */
+            vTaskDelay(500);
+            Servo_SetAngle(SERVO_YAW,   180); /* 1号右极限 */
+            Servo_SetAngle(SERVO_PITCH, 180); /* 2号上极限 */
+            vTaskDelay(500);
+        }
+        Servo_SetAngle(SERVO_YAW,   90); /* 归中 */
+        Servo_SetAngle(SERVO_PITCH, 90);
+        vTaskDelete(NULL); /* 自删, 不再进入稳定任务 */
+        return;
+    }
+
+    /* I2C自检通过, 继续初始化 */
+    MPU6050_Init();
 
     /* 创建姿态稳定任务 */
     xTaskCreate((TaskFunction_t)Stabilize_Task,

@@ -14,6 +14,7 @@ typedef struct
 } Attitude_t;
 
 void MPU6050_Init(void);                        /* 初始化MPU6050(唤醒+配置) */
+uint8_t MPU6050_Test(void);                     /* I2C自检: 读WHO_AM_I, 返回1=通过 */
 void MPU6050_ReadAccel(int16_t *ax, int16_t *ay, int16_t *az); /* 读原始加速度 */
 void MPU6050_GetAttitude(Attitude_t *att);       /* 获取姿态角 */
 
