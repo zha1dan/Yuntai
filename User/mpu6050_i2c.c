@@ -1,152 +1,195 @@
 #include "mpu6050_i2c.h"
 
 /*
- * I2C 标准模式(100kHz)延时: 半个SCL周期≈5μs
- * 72MHz时5μs=360周期, 每轮循环约7周期, 50轮≈350周期≈4.9μs
+ * PB7(SDA)动态方向切换 — STM32F1开漏输出下读IDR不稳定,
+ * 读SDA前切换到输入模式(带上拉), 写SDA时切回开漏输出
+ */
+#define SDA_IN()  do { \
+    GPIOB->CRL &= 0x0FFFFFFF; \
+    GPIOB->CRL |= 0x80000000;  /* CNF=10 MODE=00: 输入+上拉 */ \
+    GPIOB->BSRR = I2C_SDA_PIN; /* ODR=1 → 上拉使能 */ \
+} while(0)
+
+#define SDA_OUT() do { \
+    GPIOB->CRL &= 0x0FFFFFFF; \
+    GPIOB->CRL |= 0x30000000;  /* CNF=01 MODE=11: 开漏输出 50MHz */ \
+} while(0)
+
+/* SDA输出电平控制 */
+#define SDA_H()    GPIOB->BSRR = I2C_SDA_PIN
+#define SDA_L()    GPIOB->BRR  = I2C_SDA_PIN
+#define SCL_H()    GPIOB->BSRR = I2C_SCL_PIN
+#define SCL_L()    GPIOB->BRR  = I2C_SCL_PIN
+
+/* 读SDA电平(需先SDA_IN()) */
+#define SDA_READ() (GPIOB->IDR & I2C_SDA_PIN)
+
+/*
+ * I2C延时: 标准模式100kHz, 半周期≈5μs
+ * 72MHz时 200轮×~2.5周期/轮≈500周期≈7μs (留有余量)
  */
 static void I2C_Delay(void)
 {
     volatile uint32_t i;
-    for (i = 0; i < 50; i++) { __NOP(); }
+    for (i = 0; i < 200; i++) { __NOP(); }
 }
 
-/* 设置为准双向模式(开漏输出+上拉, 模拟I2C) */
 void SoftI2C_Init(void)
 {
     GPIO_InitTypeDef GPIO_InitStructure;
 
     RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOB, ENABLE);
 
-    /* PB6(SCL), PB7(SDA) — 推挽输出, 靠外部上拉电阻实现线与 */
-    GPIO_InitStructure.GPIO_Mode  = GPIO_Mode_Out_OD; /* 开漏, 配合外部上拉 */
+    /* PB6(SCL), PB7(SDA) 初始化为开漏输出 */
+    GPIO_InitStructure.GPIO_Mode  = GPIO_Mode_Out_OD;
     GPIO_InitStructure.GPIO_Pin   = I2C_SCL_PIN | I2C_SDA_PIN;
     GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
-    GPIO_Init(I2C_SCL_PORT, &GPIO_InitStructure);
+    GPIO_Init(GPIOB, &GPIO_InitStructure);
 
-    /* 初始状态: 总线空闲(SCL=H, SDA=H) */
-    GPIO_SetBits(I2C_SCL_PORT, I2C_SCL_PIN);
-    GPIO_SetBits(I2C_SDA_PORT, I2C_SDA_PIN);
+    /* 总线空闲: SCL=H, SDA=H */
+    SCL_H();
+    SDA_H();
 }
 
-/* SDA高→低时SCL高: 起始信号 */
+/*
+ * 起始信号: SDA↓ 当 SCL=H
+ * 输入: 总线空闲(SDA=H, SCL=H)
+ * 预处理: 确保SDA出模式
+ */
 void I2C_Start(void)
 {
+    SDA_OUT();
+    SDA_H();
+    SCL_H();
     I2C_Delay();
-    GPIO_SetBits(I2C_SDA_PORT, I2C_SDA_PIN);
-    GPIO_SetBits(I2C_SCL_PORT, I2C_SCL_PIN);
+    SDA_L();          /* SDA↓ → START */
     I2C_Delay();
-    GPIO_ResetBits(I2C_SDA_PORT, I2C_SDA_PIN); /* SDA↓ while SCL高 */
-    I2C_Delay();
-    GPIO_ResetBits(I2C_SCL_PORT, I2C_SCL_PIN);
+    SCL_L();
 }
 
-/* SDA低→高时SCL高: 停止信号 */
+/*
+ * 停止信号: SDA↑ 当 SCL=H
+ * 预处理: SDA=L, SCL=L → SCL=H → SDA=H(停止)
+ */
 void I2C_Stop(void)
 {
-    GPIO_ResetBits(I2C_SDA_PORT, I2C_SDA_PIN);
-    GPIO_SetBits(I2C_SCL_PORT, I2C_SCL_PIN);
+    SDA_OUT();
+    SDA_L();
+    SCL_H();
     I2C_Delay();
-    GPIO_SetBits(I2C_SDA_PORT, I2C_SDA_PIN); /* SDA↑ while SCL高 */
+    SDA_H();          /* SDA↑ while SCL=H → STOP */
     I2C_Delay();
 }
 
-/* 从机应答: 主机释放SDA, 发第9个SCL脉冲, 读SDA */
+/*
+ * 等待从机ACK: 主机释放SDA, 发SCL第9个脉冲, 读SDA
+ * 返回: 0=ACK, 1=NACK
+ */
 uint8_t I2C_WaitAck(void)
 {
     uint8_t ack;
 
-    GPIO_SetBits(I2C_SDA_PORT, I2C_SDA_PIN); /* 释放SDA */
+    SDA_IN();         /* 切输入模式准备读 */
     I2C_Delay();
-    GPIO_SetBits(I2C_SCL_PORT, I2C_SCL_PIN); /* SCL↑ */
+    SCL_H();          /* 第9个SCL上升沿 */
     I2C_Delay();
 
-    if (GPIO_ReadInputDataBit(I2C_SDA_PORT, I2C_SDA_PIN) == Bit_RESET)
-        ack = 0; /* ACK */
+    if (SDA_READ() == 0)
+        ack = 0;      /* 从机拉低 → ACK */
     else
-        ack = 1; /* NACK */
+        ack = 1;      /* 从机未响应 → NACK */
 
-    GPIO_ResetBits(I2C_SCL_PORT, I2C_SCL_PIN);
+    SCL_L();
+    SDA_OUT();        /* 切回输出 */
     return ack;
 }
 
-/* 发送一字节(高位先发), SCL下降沿数据变化, SCL上升沿被采样 */
+/*
+ * 发送一字节(MSB先)
+ * SCL上升沿从机采样, SCL下降沿主机切换数据
+ */
 void I2C_SendByte(uint8_t data)
 {
     uint8_t i;
 
+    SDA_OUT();
     for (i = 0; i < 8; i++)
     {
         if (data & 0x80)
-            GPIO_SetBits(I2C_SDA_PORT, I2C_SDA_PIN);
+            SDA_H();
         else
-            GPIO_ResetBits(I2C_SDA_PORT, I2C_SDA_PIN);
+            SDA_L();
 
         I2C_Delay();
-        GPIO_SetBits(I2C_SCL_PORT, I2C_SCL_PIN); /* SCL↑, 从机采样 */
+        SCL_H();        /* 从机采样 */
         I2C_Delay();
-        GPIO_ResetBits(I2C_SCL_PORT, I2C_SCL_PIN);
+        SCL_L();
 
         data <<= 1;
     }
-    I2C_WaitAck(); /* 等第9位ACK */
+    I2C_WaitAck();
 }
 
-/* 接收一字节, 主机发ACK */
+/*
+ * 接收一字节, 主机应答ACK(SDA↓)
+ */
 uint8_t I2C_ReceiveByte(void)
 {
     uint8_t i, data = 0;
 
-    GPIO_SetBits(I2C_SDA_PORT, I2C_SDA_PIN); /* 释放SDA */
-
+    SDA_IN();         /* 释放SDA, 准备读 */
     for (i = 0; i < 8; i++)
     {
         data <<= 1;
-        GPIO_SetBits(I2C_SCL_PORT, I2C_SCL_PIN); /* SCL↑ */
+        SCL_H();
         I2C_Delay();
 
-        if (GPIO_ReadInputDataBit(I2C_SDA_PORT, I2C_SDA_PIN) != Bit_RESET)
+        if (SDA_READ())
             data |= 0x01;
 
-        GPIO_ResetBits(I2C_SCL_PORT, I2C_SCL_PIN);
+        SCL_L();
         I2C_Delay();
     }
 
-    /* 主机发ACK: SDA拉低 */
-    GPIO_ResetBits(I2C_SDA_PORT, I2C_SDA_PIN);
+    /* 主机ACK: 切输出, SDA拉低 */
+    SDA_OUT();
+    SDA_L();
     I2C_Delay();
-    GPIO_SetBits(I2C_SCL_PORT, I2C_SCL_PIN);
+    SCL_H();
     I2C_Delay();
-    GPIO_ResetBits(I2C_SCL_PORT, I2C_SCL_PIN);
+    SCL_L();
 
     return data;
 }
 
-/* 接收最后一个字节, 主机发NACK */
+/*
+ * 接收最后一字节, 主机应答NACK(SDA保持高)
+ */
 uint8_t I2C_ReceiveByte_NAck(void)
 {
     uint8_t i, data = 0;
 
-    GPIO_SetBits(I2C_SDA_PORT, I2C_SDA_PIN);
-
+    SDA_IN();
     for (i = 0; i < 8; i++)
     {
         data <<= 1;
-        GPIO_SetBits(I2C_SCL_PORT, I2C_SCL_PIN);
+        SCL_H();
         I2C_Delay();
 
-        if (GPIO_ReadInputDataBit(I2C_SDA_PORT, I2C_SDA_PIN) != Bit_RESET)
+        if (SDA_READ())
             data |= 0x01;
 
-        GPIO_ResetBits(I2C_SCL_PORT, I2C_SCL_PIN);
+        SCL_L();
         I2C_Delay();
     }
 
-    /* 主机发NACK: SDA保持高 */
-    GPIO_SetBits(I2C_SDA_PORT, I2C_SDA_PIN);
+    /* 主机NACK: SDA保持高 */
+    SDA_OUT();
+    SDA_H();
     I2C_Delay();
-    GPIO_SetBits(I2C_SCL_PORT, I2C_SCL_PIN);
+    SCL_H();
     I2C_Delay();
-    GPIO_ResetBits(I2C_SCL_PORT, I2C_SCL_PIN);
+    SCL_L();
 
     return data;
 }
