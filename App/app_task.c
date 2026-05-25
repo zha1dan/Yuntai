@@ -5,43 +5,76 @@
 #include "stm32f10x.h"
 
 /*
- * I2C 原始值诊断: 读 WHO_AM_I, 把返回的字节映射到舵机1的角度
- * 0x68(104°) = 正确  0xFF(180°极限) = 全NACK(从机未响应)  其他值 = 数据错
- * 舵机2保持90°参照
+ * I2C 诊断: 反复读 WHO_AM_I, 用舵机1显示原始字节值
+ * 读到 0x68(104°) 即通过, 舵机归中后退出
+ * 超时~5秒未读到则持续显示
  */
-static void I2C_Diagnostic(void)
+static uint8_t I2C_Diagnostic(void)
 {
-    uint8_t raw;
-    uint8_t angle;
+    uint8_t raw, angle, tries = 0;
 
     SoftI2C_Init();
 
-    /* 总线复位: 发9个SCL脉冲清从机状态 */
+    /* 总线复位 + 等MPU6050上电 */
     for (uint8_t i = 0; i < 9; i++)
     {
-        GPIOB->BSRR = I2C_SCL_PIN;  /* SCL↑ */
+        GPIOB->BSRR = I2C_SCL_PIN;
         for (volatile uint32_t d = 0; d < 200; d++) { __NOP(); }
-        GPIOB->BRR  = I2C_SCL_PIN;  /* SCL↓ */
+        GPIOB->BRR  = I2C_SCL_PIN;
         for (volatile uint32_t d = 0; d < 200; d++) { __NOP(); }
     }
 
-    vTaskDelay(100); /* 等 MPU6050 上电稳定 */
+    vTaskDelay(100);
 
-    while (1)
+    while (tries < 50) /* 最多试50次(50秒) */
     {
-        raw   = MPU6050_ReadReg(0x75);           /* 读 WHO_AM_I */
-        angle = (raw > 180) ? 180 : raw;         /* 0-180限幅 */
-        Servo_SetAngle(SERVO_YAW,   angle);      /* 1号显示读回值 */
-        Servo_SetAngle(SERVO_PITCH, 90);         /* 2号参照 */
-        vTaskDelay(1000);                        /* 1秒读一次 */
+        raw   = MPU6050_ReadReg(0x75);
+        angle = (raw > 180) ? 180 : raw;
+        Servo_SetAngle(SERVO_YAW,   angle);
+        Servo_SetAngle(SERVO_PITCH, 90);
+
+        if (raw == 0x68)
+        {
+            /* 通过! 舵机归中 */
+            Servo_SetAngle(SERVO_YAW,   90);
+            Servo_SetAngle(SERVO_PITCH, 90);
+            return 1;
+        }
+        vTaskDelay(1000);
+        tries++;
     }
+    return 0; /* 超时失败 */
 }
 
-/* 启动任务 — 先跑诊断 */
+/* 启动任务 — 诊断→初始化→ 稳定 */
 void Start_Task(void *pvParameters)
 {
     Servo_Init();
-    I2C_Diagnostic(); /* 进入原始值诊断循环, 不再返回 */
+
+    if (!I2C_Diagnostic())
+    {
+        /* 超时: 舵机摆极限告警 */
+        while (1)
+        {
+            Servo_SetAngle(SERVO_YAW,   0);
+            Servo_SetAngle(SERVO_PITCH, 0);
+            vTaskDelay(500);
+            Servo_SetAngle(SERVO_YAW,   180);
+            Servo_SetAngle(SERVO_PITCH, 180);
+            vTaskDelay(500);
+        }
+    }
+
+    /* I2C自检通过 */
+    MPU6050_Init();
+
+    xTaskCreate((TaskFunction_t)Stabilize_Task,
+                "Stabilize",
+                STABILIZE_TASK_STACK_SIZE,
+                NULL,
+                STABILIZE_TASK_PRIO,
+                NULL);
+
     vTaskDelete(NULL);
 }
 
