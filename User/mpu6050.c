@@ -1,3 +1,4 @@
+/* MPU6050/MPU6500驱动 — I2C读写 + 加速度解算 + WHO_AM_I自检 */
 #include "mpu6050.h"
 #include "mpu6050_i2c.h"
 

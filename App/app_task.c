@@ -1,3 +1,9 @@
+/**
+ * 云台追踪应用任务
+ * Start_Task: 串口自检→I2C总线复位→WHO_AM_I验证→初始化→创建追踪任务
+ * Stabilize_Task: 100Hz主循环(读传感器→EMA滤波→舵机映射→死区→PWM输出)
+ * 传感器映射: Pitch(2号)=AY, Yaw(1号)=-AX
+ */
 #include "app_task.h"
 #include "servo.h"
 #include "mpu6050.h"

@@ -1,3 +1,4 @@
+/* 软件I2C — PB6(SCL)+PB7(SDA) ~100kHz, SDA读前切输入/写前切输出 */
 #include "mpu6050_i2c.h"
 
 /*

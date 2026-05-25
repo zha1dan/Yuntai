@@ -1,3 +1,4 @@
+/* 舵机驱动 — TIM2双通道50Hz PWM, PA0(1号) PA1(2号), 0-180°→500-2500us */
 #include "servo.h"
 
 /*

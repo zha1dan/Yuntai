@@ -1,3 +1,4 @@
+/* 系统入口 — 创建Start_Task, 启动FreeRTOS调度器 */
 #include "stm32f10x.h"
 #include "FreeRTOS.h"
 #include "task.h"
