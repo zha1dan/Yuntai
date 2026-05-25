@@ -1,4 +1,4 @@
-﻿#include "app_task.h"
+#include "app_task.h"
 #include "servo.h"
 #include "mpu6050.h"
 #include "stm32f10x.h"

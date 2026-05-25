@@ -1,4 +1,4 @@
-﻿#ifndef __MPU6050_H
+#ifndef __MPU6050_H
 #define __MPU6050_H
 
 #include "stm32f10x.h"

@@ -1,4 +1,4 @@
-﻿﻿#include "mpu6050_i2c.h"
+#include "mpu6050_i2c.h"
 
 /* 微秒级延时: 72MHz时约72周期/μs, 粗略校准 */
 static void I2C_Delay(void)

@@ -1,4 +1,4 @@
-﻿﻿#include "mpu6050.h"
+#include "mpu6050.h"
 #include "mpu6050_i2c.h"
 
 /*

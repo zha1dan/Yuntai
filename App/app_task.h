@@ -1,4 +1,4 @@
-﻿#ifndef __APP_TASK_H
+#ifndef __APP_TASK_H
 #define __APP_TASK_H
 
 #include "FreeRTOS.h"
