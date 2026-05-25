@@ -85,12 +85,17 @@ void Start_Task(void *pvParameters)
 /*
  * 追踪任务 — 手拿传感器做动作, 舵机跟随模仿
  * 原始加速度直接映射: 0g→90°(舵机中位), ±1g→0°/180°(极限)
+ * 低通滤波 + 死区 消除抖动
  */
 void Stabilize_Task(void *pvParameters)
 {
     int16_t  ax, ay, az;
     int16_t  pitch_out, yaw_out;
+    int16_t  prev_pitch = 90, prev_yaw = 90;
     uint32_t tick = 0;
+
+    /* 滤波累加器: 指数移动平均, K=8(约0.125系数) */
+    static int32_t filt_ax = 0, filt_ay = 0;
 
     (void)pvParameters;
 
@@ -98,14 +103,13 @@ void Stabilize_Task(void *pvParameters)
     {
         MPU6050_ReadAccel(&ax, &ay, &az);
 
-        /*
-         * 追踪模式: 舵机跟随传感器倾斜方向
-         *   ay 正值→俯仰舵机>90°(抬头)
-         *   ax 正值→左右舵机>90°(右倾)
-         * 比例: ±1g → ±90°偏离(满行程)
-         */
-        pitch_out = 90 + (int32_t)ay * 90 / 16384;
-        yaw_out   = 90 + (int32_t)ax * 90 / 16384;
+        /* 低通滤波: filt = filt + (new - filt) / K */
+        filt_ax += (ax - filt_ax) / 8;
+        filt_ay += (ay - filt_ay) / 8;
+
+        /* 追踪模式: 舵机跟随滤波后的加速度 */
+        pitch_out = 90 + (int32_t)filt_ay * 90 / 16384;
+        yaw_out   = 90 + (int32_t)filt_ax * 90 / 16384;
 
         /* 限幅 */
         if (pitch_out < 0)   pitch_out = 0;
@@ -113,15 +117,24 @@ void Stabilize_Task(void *pvParameters)
         if (yaw_out   < 0)   yaw_out   = 0;
         if (yaw_out   > 180) yaw_out   = 180;
 
-        Servo_SetAngle(SERVO_PITCH, (uint8_t)pitch_out);
-        Servo_SetAngle(SERVO_YAW,   (uint8_t)yaw_out);
+        /* 死区: 变化<2度不更新, 避免微小抖动 */
+        if (pitch_out < prev_pitch - 1 || pitch_out > prev_pitch + 1)
+        {
+            Servo_SetAngle(SERVO_PITCH, (uint8_t)pitch_out);
+            prev_pitch = pitch_out;
+        }
+        if (yaw_out < prev_yaw - 1 || yaw_out > prev_yaw + 1)
+        {
+            Servo_SetAngle(SERVO_YAW,   (uint8_t)yaw_out);
+            prev_yaw   = yaw_out;
+        }
 
         /* 每500ms打印 */
         if (tick % 50 == 0)
         {
             USART_Debug_Printf(
-                "AX=%6d AY=%6d AZ=%6d  ->  P=%3d Y=%3d\r\n",
-                ax, ay, az, pitch_out, yaw_out);
+                "AX=%6d AY=%6d  [f]%6d,%6d  ->  P=%3d Y=%3d\r\n",
+                ax, ay, (int16_t)filt_ax, (int16_t)filt_ay, pitch_out, yaw_out);
         }
 
         tick++;
