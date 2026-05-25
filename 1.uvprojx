@@ -797,6 +797,11 @@
               <FileType>5</FileType>
               <FilePath>.\FreeRTOS\include\StackMacros.h</FilePath>
             </File>
+            <File>
+              <FileName>stack_macros.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>.\FreeRTOS\include\stack_macros.h</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
