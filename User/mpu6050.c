@@ -1,4 +1,4 @@
-﻿#include "mpu6050.h"
+﻿﻿#include "mpu6050.h"
 #include "mpu6050_i2c.h"
 
 /*
@@ -41,7 +41,7 @@ static void MPU6050_ReadMulti(uint8_t reg, uint8_t *buf, uint8_t len)
 /* 初始化: 唤醒 → 配置加速度计±2g → 数字低通滤波5Hz */
 void MPU6050_Init(void)
 {
-    I2C_Init();
+    SoftI2C_Init();
 
     /* 唤醒MPU6050(清除SLEEP位) */
     MPU6050_WriteReg(REG_PWR_MGMT_1, 0x00);

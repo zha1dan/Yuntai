@@ -1,4 +1,4 @@
-﻿#include "mpu6050_i2c.h"
+﻿﻿#include "mpu6050_i2c.h"
 
 /* 微秒级延时: 72MHz时约72周期/μs, 粗略校准 */
 static void I2C_Delay(void)
@@ -8,7 +8,7 @@ static void I2C_Delay(void)
 }
 
 /* 设置为准双向模式(开漏输出+上拉, 模拟I2C) */
-void I2C_Init(void)
+void SoftI2C_Init(void)
 {
     GPIO_InitTypeDef GPIO_InitStructure;
 

@@ -1,4 +1,4 @@
-﻿#ifndef __MPU6050_I2C_H
+﻿﻿#ifndef __MPU6050_I2C_H
 #define __MPU6050_I2C_H
 
 #include "stm32f10x.h"
@@ -9,7 +9,7 @@
 #define I2C_SCL_PIN     GPIO_Pin_6
 #define I2C_SDA_PIN     GPIO_Pin_7
 
-void I2C_Init(void);                    /* 初始化 I2C 引脚 */
+void SoftI2C_Init(void);                /* 初始化软I2C引脚 */
 void I2C_Start(void);                   /* 起始信号 */
 void I2C_Stop(void);                    /* 停止信号 */
 void I2C_SendByte(uint8_t data);        /* 发送一字节 */
