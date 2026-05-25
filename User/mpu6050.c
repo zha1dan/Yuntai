@@ -10,8 +10,8 @@
 #define REG_ACCEL_XOUT_H 0x3B
 #define REG_CONFIG       0x1A
 
-/* 读MPU6050单寄存器 */
-static uint8_t MPU6050_ReadReg(uint8_t reg)
+/* 读MPU6050单寄存器(公开, 供诊断用) */
+uint8_t MPU6050_ReadReg(uint8_t reg)
 {
     uint8_t val;
 

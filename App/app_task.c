@@ -1,57 +1,50 @@
 #include "app_task.h"
 #include "servo.h"
 #include "mpu6050.h"
+#include "mpu6050_i2c.h"
 #include "stm32f10x.h"
 
-/* 启动任务 — 初始化外设并创建子任务，完成后自删除 */
-void Start_Task(void *pvParameters)
+/*
+ * I2C 原始值诊断: 读 WHO_AM_I, 把返回的字节映射到舵机1的角度
+ * 0x68(104°) = 正确  0xFF(180°极限) = 全NACK(从机未响应)  其他值 = 数据错
+ * 舵机2保持90°参照
+ */
+static void I2C_Diagnostic(void)
 {
-    uint8_t i2c_ok;
+    uint8_t raw;
+    uint8_t angle;
 
-    Servo_Init(); /* TIM2 PWM, 两路舵机归中90° */
+    SoftI2C_Init();
 
-    /* I2C自检: 读MPU6050 WHO_AM_I */
-    i2c_ok = MPU6050_Test();
-    if (!i2c_ok)
+    /* 总线复位: 发9个SCL脉冲清从机状态 */
+    for (uint8_t i = 0; i < 9; i++)
     {
-        /*
-         * I2C失败! 舵机摆到极限再回中, 反复3次作为错误指示
-         * 如果舵机不动 → 供电源问题; 舵机动但MPU6050无响应 → I2C故障
-         */
-        uint8_t n;
-        for (n = 0; n < 3; n++)
-        {
-            Servo_SetAngle(SERVO_YAW,   0);   /* 1号左极限 */
-            Servo_SetAngle(SERVO_PITCH, 0);   /* 2号下极限 */
-            vTaskDelay(500);
-            Servo_SetAngle(SERVO_YAW,   180); /* 1号右极限 */
-            Servo_SetAngle(SERVO_PITCH, 180); /* 2号上极限 */
-            vTaskDelay(500);
-        }
-        Servo_SetAngle(SERVO_YAW,   90); /* 归中 */
-        Servo_SetAngle(SERVO_PITCH, 90);
-        vTaskDelete(NULL); /* 自删, 不再进入稳定任务 */
-        return;
+        GPIOB->BSRR = I2C_SCL_PIN;  /* SCL↑ */
+        for (volatile uint32_t d = 0; d < 200; d++) { __NOP(); }
+        GPIOB->BRR  = I2C_SCL_PIN;  /* SCL↓ */
+        for (volatile uint32_t d = 0; d < 200; d++) { __NOP(); }
     }
 
-    /* I2C自检通过, 继续初始化 */
-    MPU6050_Init();
+    vTaskDelay(100); /* 等 MPU6050 上电稳定 */
 
-    /* 创建姿态稳定任务 */
-    xTaskCreate((TaskFunction_t)Stabilize_Task,
-                "Stabilize",
-                STABILIZE_TASK_STACK_SIZE,
-                NULL,
-                STABILIZE_TASK_PRIO,
-                NULL);
+    while (1)
+    {
+        raw   = MPU6050_ReadReg(0x75);           /* 读 WHO_AM_I */
+        angle = (raw > 180) ? 180 : raw;         /* 0-180限幅 */
+        Servo_SetAngle(SERVO_YAW,   angle);      /* 1号显示读回值 */
+        Servo_SetAngle(SERVO_PITCH, 90);         /* 2号参照 */
+        vTaskDelay(1000);                        /* 1秒读一次 */
+    }
+}
 
+/* 启动任务 — 先跑诊断 */
+void Start_Task(void *pvParameters)
+{
+    Servo_Init();
+    I2C_Diagnostic(); /* 进入原始值诊断循环, 不再返回 */
     vTaskDelete(NULL);
 }
 
-/*
- * 姿态稳定任务 — 读MPU6050姿态, PID补偿驱动舵机
- * 周期约10ms(100Hz), 当前用纯比例控制验证通路
- */
 void Stabilize_Task(void *pvParameters)
 {
     Attitude_t att;
