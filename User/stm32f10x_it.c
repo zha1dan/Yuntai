@@ -146,11 +146,7 @@ void PendSV_Handler(void)
   */
 void SysTick_Handler(void)
 {
-    /* FreeRTOS tick: 仅在调度器运行后生效 */
-    if (xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED)
-    {
-        xPortSysTickHandler();
-    }
+    xPortSysTickHandler();
 }
 
 /******************************************************************************/
