@@ -8,12 +8,12 @@ void Start_Task(void *pvParameters)
     /* 初始化LED引脚(已在main中完成GPIO时钟使能，此处可补充其他外设) */
     LED_Init();
 
-    /* 创建默认LED闪烁任务 */
-    xTaskCreate((TaskFunction_t)Default_Task,
-                "Default_Task",
-                DEFAULT_TASK_STACK_SIZE,
+    /* 创建LED点灯任务 */
+    xTaskCreate((TaskFunction_t)LED_Task,
+                "LED_Task",
+                LED_TASK_STACK_SIZE,
                 NULL,
-                DEFAULT_TASK_PRIO,
+                LED_TASK_PRIO,
                 NULL);
 
     /* 创建其他云台任务可在此处添加 */
@@ -22,14 +22,14 @@ void Start_Task(void *pvParameters)
     vTaskDelete(NULL);
 }
 
-/* 默认任务 — LED以500ms周期闪烁，验证RTOS运行 */
-void Default_Task(void *pvParameters)
+/* LED点灯任务 — 1Hz频率闪烁(500ms亮, 500ms灭) */
+void LED_Task(void *pvParameters)
 {
     (void)pvParameters; /* 未使用参数 */
 
     while (1)
     {
         LED_Toggle();           /* 翻转LED状态 */
-        vTaskDelay(500);        /* 延时500ms */
+        vTaskDelay(500);        /* 延时500ms → 周期1秒 = 1Hz */
     }
 }
