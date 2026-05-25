@@ -7,7 +7,9 @@
  */
 #define REG_PWR_MGMT_1   0x6B
 #define REG_ACCEL_CONFIG 0x1C
+#define REG_GYRO_CONFIG  0x1B
 #define REG_ACCEL_XOUT_H 0x3B
+#define REG_GYRO_XOUT_H  0x43
 #define REG_CONFIG       0x1A
 
 /* 读MPU6050单寄存器(公开, 供诊断用) */
@@ -72,31 +74,36 @@ uint8_t MPU6050_Test(void)
     return (whoami == 0x68) ? 1 : 0;
 }
 
-/* 初始化: 唤醒 → 配置加速度计±2g → 数字低通滤波5Hz */
+/* 初始化: 唤醒 → 加速度±2g/5Hz → 陀螺仪±250dps */
 void MPU6050_Init(void)
 {
     SoftI2C_Init();
 
-    /* 唤醒MPU6050(清除SLEEP位) */
-    MPU6050_WriteReg(REG_PWR_MGMT_1, 0x00);
+    MPU6050_WriteReg(REG_PWR_MGMT_1, 0x00);  /* 唤醒 */
+    MPU6050_WriteReg(REG_CONFIG,       0x06); /* DLPF=5Hz */
 
-    /* 数字低通滤波器: DLPF_CFG=6 → 5Hz带宽, 适合姿态检测 */
-    MPU6050_WriteReg(REG_CONFIG, 0x06);
-
-    /* 加速度计量程±2g */
-    MPU6050_WriteReg(REG_ACCEL_CONFIG, 0x00);
+    MPU6050_WriteReg(REG_ACCEL_CONFIG, 0x00); /* 加速度±2g */
+    MPU6050_WriteReg(REG_GYRO_CONFIG,  0x00); /* 陀螺仪±250°/s, LSB=131 */
 }
 
-/* 读取原始加速度值(16位有符号) */
+/* 读取原始加速度值 */
 void MPU6050_ReadAccel(int16_t *ax, int16_t *ay, int16_t *az)
 {
     uint8_t buf[6];
-
     MPU6050_ReadMulti(REG_ACCEL_XOUT_H, buf, 6);
-
     *ax = ((int16_t)buf[0] << 8) | buf[1];
     *ay = ((int16_t)buf[2] << 8) | buf[3];
     *az = ((int16_t)buf[4] << 8) | buf[5];
+}
+
+/* 读取原始角速度(°/s), ±250dps量程 LSB=131 */
+void MPU6050_ReadGyro(int16_t *gx, int16_t *gy, int16_t *gz)
+{
+    uint8_t buf[6];
+    MPU6050_ReadMulti(REG_GYRO_XOUT_H, buf, 6);
+    *gx = ((int16_t)buf[0] << 8) | buf[1];
+    *gy = ((int16_t)buf[2] << 8) | buf[3];
+    *gz = ((int16_t)buf[4] << 8) | buf[5];
 }
 
 /*
