@@ -23,13 +23,6 @@
 
 /* Includes ------------------------------------------------------------------*/
 #include "stm32f10x_it.h"
-#include "FreeRTOS.h"
-#include "task.h"
-
-/* FreeRTOS 移植层函数声明(port.c 中定义,不在头文件中) */
-extern void vPortSVCHandler(void);
-extern void xPortPendSVHandler(void);
-extern void xPortSysTickHandler(void);
 
 /** @addtogroup STM32F10x_StdPeriph_Template
   * @{
@@ -107,16 +100,11 @@ void UsageFault_Handler(void)
   }
 }
 
-/**
-  * @brief  This function handles SVCall exception.
-  *         FreeRTOS uses SVC to start the first task.
-  * @param  None
-  * @retval None
-  */
-void SVC_Handler(void)
-{
-    vPortSVCHandler();
-}
+/*
+ * SVC_Handler、PendSV_Handler、SysTick_Handler 已通过 FreeRTOSConfig.h
+ * 中的宏映射到 port.c 的 vPortSVCHandler/xPortPendSVHandler/xPortSysTickHandler，
+ * 此处不再重复定义。
+ */
 
 /**
   * @brief  This function handles Debug Monitor exception.
@@ -125,28 +113,6 @@ void SVC_Handler(void)
   */
 void DebugMon_Handler(void)
 {
-}
-
-/**
-  * @brief  This function handles PendSVC exception.
-  *         FreeRTOS uses PendSV for context switching.
-  * @param  None
-  * @retval None
-  */
-void PendSV_Handler(void)
-{
-    xPortPendSVHandler();
-}
-
-/**
-  * @brief  This function handles SysTick Handler.
-  *         FreeRTOS uses SysTick for the system tick (1ms).
-  * @param  None
-  * @retval None
-  */
-void SysTick_Handler(void)
-{
-    xPortSysTickHandler();
 }
 
 /******************************************************************************/
