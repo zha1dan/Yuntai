@@ -689,7 +689,6 @@
             </File>
           </Files>
         </Group>
-      </Groups>
         <Group>
           <GroupName>FreeRTOS_SRC</GroupName>
           <Files>
