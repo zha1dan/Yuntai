@@ -109,7 +109,7 @@ void Stabilize_Task(void *pvParameters)
 
         /* 追踪模式: 舵机跟随滤波后的加速度 */
         pitch_out = 90 + (int32_t)filt_ay * 90 / 16384;
-        yaw_out   = 90 + (int32_t)filt_ax * 90 / 16384;
+        yaw_out   = 90 - (int32_t)filt_ax * 90 / 16384;
 
         /* 限幅 */
         if (pitch_out < 0)   pitch_out = 0;
