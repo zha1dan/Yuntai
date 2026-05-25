@@ -83,25 +83,31 @@ void Start_Task(void *pvParameters)
 }
 
 /*
- * 姿态稳定任务 — 每10ms读姿态驱动舵机, 每500ms打印一次
+ * 追踪任务 — 手拿传感器做动作, 舵机跟随模仿
+ * 原始加速度直接映射: 0g→90°(舵机中位), ±1g→0°/180°(极限)
  */
 void Stabilize_Task(void *pvParameters)
 {
-    Attitude_t att;
-    uint8_t    yaw_target   = 90;
-    uint8_t    pitch_target = 90;
-    int16_t    yaw_out, pitch_out;
-    uint32_t   tick = 0;
+    int16_t  ax, ay, az;
+    int16_t  pitch_out, yaw_out;
+    uint32_t tick = 0;
 
     (void)pvParameters;
 
     while (1)
     {
-        MPU6050_GetAttitude(&att);
+        MPU6050_ReadAccel(&ax, &ay, &az);
 
-        pitch_out = (int16_t)pitch_target - att.pitch / 10;
-        yaw_out   = (int16_t)yaw_target   - att.roll  / 10;
+        /*
+         * 追踪模式: 舵机跟随传感器倾斜方向
+         *   ay 正值→俯仰舵机>90°(抬头)
+         *   ax 正值→左右舵机>90°(右倾)
+         * 比例: ±1g → ±90°偏离(满行程)
+         */
+        pitch_out = 90 + (int32_t)ay * 90 / 16384;
+        yaw_out   = 90 + (int32_t)ax * 90 / 16384;
 
+        /* 限幅 */
         if (pitch_out < 0)   pitch_out = 0;
         if (pitch_out > 180) pitch_out = 180;
         if (yaw_out   < 0)   yaw_out   = 0;
@@ -110,14 +116,12 @@ void Stabilize_Task(void *pvParameters)
         Servo_SetAngle(SERVO_PITCH, (uint8_t)pitch_out);
         Servo_SetAngle(SERVO_YAW,   (uint8_t)yaw_out);
 
-        /* 每500ms打印一次姿态 */
+        /* 每500ms打印 */
         if (tick % 50 == 0)
         {
             USART_Debug_Printf(
-                "Pitch:%4d.%d  Roll:%4d.%d  ->  ServoP:%3d  ServoY:%3d\r\n",
-                att.pitch / 10,  (att.pitch % 10 < 0 ? -(att.pitch % 10) : att.pitch % 10),
-                att.roll  / 10,  (att.roll  % 10 < 0 ? -(att.roll  % 10) : att.roll  % 10),
-                pitch_out, yaw_out);
+                "AX=%6d AY=%6d AZ=%6d  ->  P=%3d Y=%3d\r\n",
+                ax, ay, az, pitch_out, yaw_out);
         }
 
         tick++;
