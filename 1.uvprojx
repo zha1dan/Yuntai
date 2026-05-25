@@ -440,14 +440,14 @@
               <FilePath>.\User\main.c</FilePath>
             </File>
             <File>
-              <FileName>LED.c</FileName>
+              <FileName>servo.c</FileName>
               <FileType>1</FileType>
-              <FilePath>.\User\LED.c</FilePath>
+              <FilePath>.\User\servo.c</FilePath>
             </File>
             <File>
-              <FileName>LED.h</FileName>
+              <FileName>servo.h</FileName>
               <FileType>5</FileType>
-              <FilePath>.\User\LED.h</FilePath>
+              <FilePath>.\User\servo.h</FilePath>
             </File>
           </Files>
         </Group>

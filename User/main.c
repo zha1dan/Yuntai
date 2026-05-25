@@ -5,9 +5,6 @@
 
 int main(void)
 {
-    /* 外设时钟初始化 */
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);
-
     /* 创建启动任务(硬件初始化在任务中完成) */
     xTaskCreate((TaskFunction_t)Start_Task,
                 "Start_Task",
