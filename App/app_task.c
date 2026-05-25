@@ -2,11 +2,10 @@
 #include "LED.h"
 #include "stm32f10x.h"
 
-/* 启动任务 — 初始化外设并创建其他任务，完成后自删除 */
+/* 启动任务 — 创建其他任务，完成后自删除 */
 void Start_Task(void *pvParameters)
 {
-    /* 初始化LED引脚(已在main中完成GPIO时钟使能，此处可补充其他外设) */
-    LED_Init();
+    /* 硬件初始化已在 main() 中完成，此处直接创建子任务 */
 
     /* 创建LED点灯任务 */
     xTaskCreate((TaskFunction_t)LED_Task,
