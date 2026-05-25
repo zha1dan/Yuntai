@@ -382,9 +382,6 @@
       </TargetOption>
       <Groups>
         <Group>
-          <GroupName>Source Group 1</GroupName>
-        </Group>
-        <Group>
           <GroupName>Startup</GroupName>
           <Files>
             <File>
