@@ -33,13 +33,13 @@ void Start_Task(void *pvParameters)
     {
         whoami = MPU6050_ReadReg(0x75);
         USART_Debug_Printf("WHO_AM_I[%d]: 0x%02X\r\n", retry, whoami);
-        if (whoami == 0x68) break;
+        if (whoami == 0x68 || whoami == 0x70) break;
         vTaskDelay(50);
     }
 
     Servo_SetAngle(SERVO_YAW,   (whoami > 180) ? 180 : whoami);
     Servo_SetAngle(SERVO_PITCH, 90);
-    USART_Debug_Printf("WHO_AM_I final: 0x%02X %s\r\n", whoami, (whoami == 0x68) ? "OK" : "FAIL");
+    USART_Debug_Printf("WHO_AM_I final: 0x%02X %s\r\n", whoami, (whoami == 0x68 || whoami == 0x70) ? "OK" : "FAIL");
 
     if (whoami != 0x68)
     {
